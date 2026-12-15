@@ -82,7 +82,7 @@ describe("MeetingView", () => {
       "mcp call get_report": () => json(report("<img src=x onerror=alert(1)>Bonjour")),
     });
     await screen.findByText(/Bonjour/);
-    expect(calls.length).toBeGreaterThan(0);
+    expect(calls.some((c) => c[2] === "get_report")).toBe(true);
     expect(document.querySelector("img")).toBeNull();
   });
 
@@ -125,5 +125,53 @@ describe("MeetingView", () => {
     await setup({ "mcp call get_report": () => ({ exitCode: 1, stderr: "Erreur : rapport illisible" }) });
     await screen.findByText("rapport illisible");
     expect(screen.getByText("phrase 0")).toBeTruthy();
+  });
+
+  it("report_images_and_links_are_inert", async () => {
+    await setup({
+      "mcp call get_report": () => json(report("![x](https://example.com/p.png) voir [la note](https://example.com)")),
+    });
+    await screen.findByText(/la note/);
+    expect(document.querySelector("img")).toBeNull();
+    expect(document.querySelector("a")).toBeNull();
+  });
+
+  it("stale_transcript_page_is_ignored", async () => {
+    let releaseA: () => void = () => {};
+    const gateA = new Promise<void>((r) => (releaseA = r));
+    const mk = (who: string, n: number, next: number | null) => ({
+      id: who,
+      segments: [{ speaker: "Eux", text: `${who} ${n}`, ts: STARTED }],
+      next_offset: next,
+      total: 2,
+    });
+    const f = await fakeSteno({
+      "mcp call get_meeting": (args) =>
+        json(detail({ meeting: { id: argsOf(args).id, title: `T ${String(argsOf(args).id)}`, started_at: STARTED, ended_at: null, status: "done", project_id: null } })),
+      "mcp call get_report": () => json(report("# R")),
+      "mcp call get_transcript": async (args) => {
+        const { id, offset } = argsOf(args) as { id: string; offset: number };
+        if (id === "A" && offset === 200) {
+          await gateA;
+          return json(mk("A", 200, null));
+        }
+        return json(mk(id, offset, offset === 0 ? 200 : null));
+      },
+    });
+    open.push(f.client, f.host);
+    const steno = createSteno(f.client);
+    const view = (id: string) => <MeetingView steno={steno} lang="fr" id={id} onBack={() => {}} />;
+    const { rerender } = render(view("A"));
+    await screen.findByText("A 0");
+    fireEvent.click(screen.getByRole("button", { name: "Afficher la suite" }));
+    rerender(view("B"));
+    await screen.findByText("B 0");
+    releaseA();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByText("A 200")).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: "Afficher la suite" }));
+    await screen.findByText("B 200");
+    expect(screen.getByText("B 0")).toBeTruthy();
+    expect(screen.queryByText("A 200")).toBeNull();
   });
 });

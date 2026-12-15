@@ -39,9 +39,13 @@ export function MeetingView({ steno, lang, id, onBack }: Props) {
   const [transcriptLoaded, setTranscriptLoaded] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const moreRef = useRef(false);
+  const tokenRef = useRef(0);
 
   useEffect(() => {
     let alive = true;
+    tokenRef.current += 1;
+    moreRef.current = false;
+    setLoadingMore(false);
     setDetail(null);
     setReport(null);
     setSegments([]);
@@ -74,16 +78,20 @@ export function MeetingView({ steno, lang, id, onBack }: Props) {
     if (nextOffset === null || moreRef.current) return;
     moreRef.current = true;
     setLoadingMore(true);
+    const token = tokenRef.current;
     try {
       const p = await fetchPage(steno, id, nextOffset);
+      if (token !== tokenRef.current) return;
       setSegments((s) => [...s, ...p.segments]);
       setNextOffset(p.next_offset);
       setTranscriptError(null);
     } catch (e) {
-      setTranscriptError(errorText(lang, e));
+      if (token === tokenRef.current) setTranscriptError(errorText(lang, e));
     } finally {
-      moreRef.current = false;
-      setLoadingMore(false);
+      if (token === tokenRef.current) {
+        moreRef.current = false;
+        setLoadingMore(false);
+      }
     }
   };
 
@@ -159,7 +167,7 @@ export function MeetingView({ steno, lang, id, onBack }: Props) {
           <p className="text-sm text-destructive">{report.error}</p>
         ) : report.value.markdown ? (
           <div className="flex flex-col gap-2 text-sm text-foreground">
-            <ReactMarkdown skipHtml>{report.value.markdown}</ReactMarkdown>
+            <ReactMarkdown skipHtml components={{ img: () => null, a: ({ children }) => <span>{children}</span> }}>{report.value.markdown}</ReactMarkdown>
           </div>
         ) : (
           <p className="text-sm text-muted-foreground">{t(lang, "Pas encore de compte rendu")}</p>
