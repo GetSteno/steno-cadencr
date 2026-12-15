@@ -27,7 +27,9 @@ function asStenoError(e: unknown): StenoError {
 export function useListening(steno: Steno, client: ListeningClient): Listening {
   const [state, setState] = useState<ListenState | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<StenoError | null>(null);
+  const [pollError, setPollError] = useState<StenoError | null>(null);
+  // Set by a failed start or stop; only the next click clears it.
+  const [actionError, setActionError] = useState<StenoError | null>(null);
   const busyRef = useRef(false);
   const seq = useRef(0);
   const mounted = useRef(true);
@@ -38,10 +40,10 @@ export function useListening(steno: Steno, client: ListeningClient): Listening {
       const next = await steno.listenStatus();
       if (mounted.current && mine === seq.current) {
         setState(next);
-        setError(null);
+        setPollError(null);
       }
     } catch (e) {
-      if (mounted.current && mine === seq.current) setError(asStenoError(e));
+      if (mounted.current && mine === seq.current) setPollError(asStenoError(e));
     }
   }, [steno]);
 
@@ -74,11 +76,11 @@ export function useListening(steno: Steno, client: ListeningClient): Listening {
       if (busyRef.current) return;
       busyRef.current = true;
       setBusy(true);
-      setError(null);
+      setActionError(null);
       try {
         await run();
       } catch (e) {
-        if (mounted.current) setError(asStenoError(e));
+        if (mounted.current) setActionError(asStenoError(e));
       }
       try {
         const next = await steno.listenStatus();
@@ -97,5 +99,5 @@ export function useListening(steno: Steno, client: ListeningClient): Listening {
   const start = useCallback((o: { title?: string; projectId?: number }) => act(() => steno.listenStart(o)), [act, steno]);
   const stop = useCallback(() => act(() => steno.listenStop()), [act, steno]);
 
-  return { state, busy, error, start, stop };
+  return { state, busy, error: actionError ?? pollError, start, stop };
 }

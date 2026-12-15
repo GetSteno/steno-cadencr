@@ -145,4 +145,34 @@ describe("ListeningBar", () => {
     fireEvent.click(button);
     await screen.findByText("Sténo n'est pas ouvert…");
   });
+
+  it("start_error_survives_polls_until_next_click", async () => {
+    let fail = true;
+    const f = await fakeSteno({
+      "mcp call list_projects": () => ({ exitCode: 0, stdout: projects }),
+      "listen status": status(false),
+      "listen start": () => (fail ? { exitCode: 1, stderr: "Erreur : Sténo n'est pas ouvert…" } : { exitCode: 0 }),
+    });
+    open.push(f.client, f.host);
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    render(<ListeningBar steno={createSteno(f.client)} client={f.client} lang="fr" />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Démarrer" }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    expect(screen.getByText("Sténo n'est pas ouvert…")).toBeTruthy();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000);
+    });
+    expect(screen.getByText("Sténo n'est pas ouvert…")).toBeTruthy();
+    fail = false;
+    fireEvent.click(screen.getByRole("button", { name: "Démarrer" }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    expect(screen.queryByText("Sténo n'est pas ouvert…")).toBeNull();
+  });
 });
