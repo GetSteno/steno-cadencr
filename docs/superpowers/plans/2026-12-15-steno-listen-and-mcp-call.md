@@ -34,6 +34,11 @@ launches the app.
 - The database is opened **read-only** by `mcp call` and `listen` (`Db::open_read_only`, as
   `steno mcp` does): never `open_core`, never the heartbeat.
 - Meeting title from outside: one line, at most **200** characters, cleaned by `checked_line`.
+- Project at start: `--project <id or name>` on the CLI, resolved among **non-archived** projects
+  (`db.list_projects(false)`, confidential ones included: the user's own command), unknown or
+  archived → refused; the app only ever gets `--project=<id>` and starts with
+  `Core::start_meeting_in(title, false, project_id)`. Listing projects needs no new code:
+  `steno mcp call list_projects` (confidential and archived left out).
 - Start / stop wait for the app to confirm: poll every **200 ms**, give up after **15 s**.
 - No new dependency. Made-up data only in tests and docs (e.g. « Revue Nova », « Daily ORION »).
 - Docs in the same PR: `docs/contracts.md`, `docs/cli.md`, `README.md` + `README.fr.md` (CLI row),
@@ -55,6 +60,9 @@ launches the app.
 5. `steno mcp call` with an unknown tool, `--args` not a JSON object, or a string over 2,000
    characters → exit 1, message on stderr, **nothing** on stdout (Task 2 test
    `mcp_call_errors_go_to_stderr_only`).
+6. A project named by a name that is also a number, or archived since the tab listed it:
+   `--project 42` is the id 42 first, else a project named « 42 »; an archived one → exit 1
+   « projet introuvable ou archivé », the app is not called (Task 5 test `resolve_project_by_id_or_name`).
 
 ---
 
@@ -300,11 +308,13 @@ fn meeting_title_arg_is_one_bounded_line() {
 
 **Interfaces:**
 - Consumes: `steno_core::meeting_title_arg` (Task 3), `Core::start_meeting(Option<String>)`, `Core::stop_meeting()`, `Core::live_state()`.
-- Produces: `#[derive(Debug, Clone, PartialEq, Eq)] enum CliAction { Toggle, Start { title: Option<String> }, Stop, Aside, Note, Mark, Show }`.
+- Produces: `#[derive(Debug, Clone, PartialEq, Eq)] enum CliAction { Toggle, Start { title: Option<String>, project_id: Option<i64> }, Stop, Aside, Note, Mark, Show }`.
   `cli_action` keeps "first action flag wins"; `--start` and `--stop` are action flags; the title
   is read from the first argument starting with `--title=` (anywhere after the program name),
-  cleaned with `meeting_title_arg` (an invalid title → `None`, logged), and only attached to `Start`.
-  `run_action`: `Start` starts with the title only when `core.live_state().meeting.is_none()`,
+  cleaned with `meeting_title_arg` (an invalid title → `None`, logged); the project from the first
+  `--project=<i64>` (not an integer → `None`, logged); both only attached to `Start`.
+  `run_action`: `Start` runs `core.start_meeting_in(title, false, project_id)` only when `core.live_state().meeting.is_none()`
+  (an archived or deleted project makes it fail: notified through `actions::finish`),
   otherwise logs and does nothing; `Stop` stops only when a meeting is live, otherwise logs and
   does nothing. Failures go through `crate::actions::finish` like `toggle_listening`.
 
@@ -314,18 +324,19 @@ fn meeting_title_arg_is_one_bounded_line() {
 #[test]
 fn start_and_stop_actions() {
     let a = |v: &[&str]| cli_action(&v.iter().map(|s| s.to_string()).collect::<Vec<_>>());
-    assert_eq!(a(&["steno-app", "--start"]), Some(CliAction::Start { title: None }));
-    assert_eq!(a(&["steno-app", "--start", "--title=Revue Nova"]), Some(CliAction::Start { title: Some("Revue Nova".into()) }));
-    assert_eq!(a(&["steno-app", "--title=Revue Nova", "--start"]), Some(CliAction::Start { title: Some("Revue Nova".into()) }));
-    assert_eq!(a(&["steno-app", "--start", "--title=   "]), Some(CliAction::Start { title: None }));
+    let start = |title: Option<&str>, project_id: Option<i64>| Some(CliAction::Start { title: title.map(String::from), project_id });
+    assert_eq!(a(&["steno-app", "--start"]), start(None, None));
+    assert_eq!(a(&["steno-app", "--start", "--title=Revue Nova"]), start(Some("Revue Nova"), None));
+    assert_eq!(a(&["steno-app", "--title=Revue Nova", "--start", "--project=7"]), start(Some("Revue Nova"), Some(7)));
+    assert_eq!(a(&["steno-app", "--start", "--title=   ", "--project=sept"]), start(None, None));
     assert_eq!(a(&["steno-app", "--stop"]), Some(CliAction::Stop));
-    assert_eq!(a(&["steno-app", "--title=Revue Nova"]), None, "a title alone is no action");
+    assert_eq!(a(&["steno-app", "--title=Revue Nova", "--project=7"]), None, "a title or project alone is no action");
 }
 
 #[test]
 fn title_is_never_an_action_or_a_file() {
     let a = |v: &[&str]| cli_action(&v.iter().map(|s| s.to_string()).collect::<Vec<_>>());
-    assert_eq!(a(&["steno-app", "--start", "--title=--stop"]), Some(CliAction::Start { title: Some("--stop".into()) }));
+    assert_eq!(a(&["steno-app", "--start", "--title=--stop"]), Some(CliAction::Start { title: Some("--stop".into()), project_id: None }));
     // Even when `notes.steno` exists in the working folder: create it in a fresh temporary
     // folder (the app has no `tempfile`; do as `opened.rs`'s tests, a folder of its own removed
     // at the end), then:
@@ -341,8 +352,9 @@ fn title_is_never_an_action_or_a_file() {
 - [ ] **Step 4: Run the tests** — `cargo test -p steno-app shortcuts` → PASS, then
   `CARGO_BUILD_WARNINGS=deny cargo clippy -p steno-app --all-targets -- -D warnings` → no warning.
 
-- [ ] **Step 5: Docs.** `docs/contracts.md` §8: add `--start [--title=<title>]` (starts listening
-  if nothing is being listened to; title as in §9) and `--stop` (stops if something is; no
+- [ ] **Step 5: Docs.** `docs/contracts.md` §8: add `--start [--title=<title>] [--project=<id>]` (starts listening
+  if nothing is being listened to; title as in §9; in that project, refused and notified when it
+  is archived or gone) and `--stop` (stops if something is; no
   effect otherwise). README / README.fr.md: list them next to `--toggle`.
 
 - [ ] **Step 6: Commit** — `git commit -m "App: explicit --start (with a title) and --stop desktop actions"`
@@ -360,8 +372,12 @@ fn title_is_never_an_action_or_a_file() {
 **Interfaces:**
 - Consumes: `Db::listen_state` / `ListenState`, `meeting_title_arg`, `permissions::app_shortcuts` (Task 3); app flags (Task 4).
 - Produces, in `listen.rs`:
-  - `pub(crate) enum Want { Start { title: Option<String> }, Stop }`
-  - `pub(crate) fn app_args(want: &Want) -> Vec<String>`: `["--start"]` (+ `"--title=<t>"`), or `["--stop"]`.
+  - `pub(crate) enum Want { Start { title: Option<String>, project_id: Option<i64> }, Stop }`
+  - `pub(crate) fn app_args(want: &Want) -> Vec<String>`: `["--start"]` (+ `"--title=<t>"`, + `"--project=<id>"`), or `["--stop"]`.
+  - `pub(crate) fn resolve_project(projects: &[steno_core::model::ProjectSummary], arg: &str) -> Result<i64>`:
+    `projects` = `db.list_projects(false)`; an integer that is the id of one of them wins, else the
+    first whose name equals `arg` trimmed, case-insensitively; none → error
+    « projet introuvable ou archivé : <arg> » / "project not found or archived: <arg>".
   - `pub(crate) fn unquote(command: &str) -> String`: inverse of the app's `shortcuts::quote`
     (`'a b'` → `a b`, `'it'\''s'` → `it's`, unquoted text unchanged).
   - `pub(crate) fn find_app(recorded: Option<&str>) -> Option<PathBuf>`: the recorded command
@@ -379,7 +395,8 @@ fn title_is_never_an_action_or_a_file() {
   - CLI: `steno listen status` prints `{"listening":…,"app_running":…}` (one JSON line);
     `start` / `stop` print nothing on stdout, exit 0 on `Done` and on `AlreadyThere` (a message on
     stderr for the latter), exit 1 with the message on stderr on error. `--title` goes through
-    `meeting_title_arg` **before** anything else (refused → exit 1). The launch runs the app
+    `meeting_title_arg` and `--project` through `resolve_project` **before** anything else
+    (refused → exit 1, app not called). The launch runs the app
     with `steno_core::paths::command(path)` and the args, waits for it to exit (the second
     instance hands over and exits), and fails if it cannot be started or `find_app` finds nothing
     (« Application Sténo introuvable » / "Sténo app not found").
@@ -390,7 +407,8 @@ fn title_is_never_an_action_or_a_file() {
 #[test] fn start_refuses_without_the_app()            // state {false,false} → Err, launch never called
 #[test] fn start_when_already_listening_does_nothing()  // state {true,true} → AlreadyThere, launch never called
 #[test] fn stop_when_idle_does_nothing()                // state {false,true}, Stop → AlreadyThere
-#[test] fn start_passes_the_title_and_waits()           // state flips to listening after launch → Done; launch got ["--start", "--title=Revue Nova"]
+#[test] fn start_passes_the_title_and_waits()           // state flips to listening after launch → Done; launch got ["--start", "--title=Revue Nova", "--project=7"]
+#[test] fn resolve_project_by_id_or_name()              // projects {7 "Orion", 42 "Nova", 9 "42"}: "7" → 7, "nova" → 42, " Orion " → 7, "42" → 42 (id wins), "Atlas" → Err; build the summaries with `..` from a helper
 #[test] fn start_times_out_when_nothing_changes()       // launch Ok, state stays idle → Err after timeout
 #[test] fn unquote_reverses_the_app_quoting()           // "'/opt/My Apps/steno-app'" → "/opt/My Apps/steno-app"; "'/x/it'\\''s/steno-app'" → "/x/it's/steno-app"; "/usr/bin/steno-app" unchanged
 ```
@@ -398,7 +416,7 @@ fn title_is_never_an_action_or_a_file() {
 - [ ] **Step 2: Run them to see them fail** — `cargo test -p steno-cli listen` → FAIL.
 
 - [ ] **Step 3: Implement** `listen.rs` and the `Cmd::Listen { #[command(subcommand)] action: ListenCmd }`
-  subcommand (`Status`, `Start { #[arg(long)] title: Option<String> }`, `Stop`), opening the
+  subcommand (`Status`, `Start { #[arg(long)] title: Option<String>, #[arg(long)] project: Option<String> }`, `Stop`), opening the
   database with `Db::open_read_only` (same "database not found" refusal as `steno mcp`).
 
 - [ ] **Step 4: Write the integration tests** in `cli.rs` (no app runs in tests):
@@ -417,10 +435,13 @@ fn listen_without_the_app() {
 }
 
 #[test]
-fn listen_start_refuses_an_over_long_title() {
+fn listen_start_refuses_an_over_long_title_or_an_unknown_project() {
     let h = home();
     let out = steno(&h).args(["listen", "start", "--title", &"a".repeat(201)]).output().unwrap();
     assert_eq!(out.status.code(), Some(1));
+    let out = steno(&h).args(["listen", "start", "--project", "Atlas"]).output().unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("projet introuvable"));
 }
 ```
 
@@ -441,8 +462,9 @@ fn listen_start_refuses_an_over_long_title() {
   `CARGO_BUILD_WARNINGS=deny cargo clippy --workspace --all-targets -- -D warnings`,
   `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps`. Expected: all green.
 - [ ] **Step 2: Manual run on macOS** with the branch's app installed or `tauri dev`, on made-up
-  meetings: `steno listen status` (idle), `steno listen start --title "Revue Nova"` → listening
-  starts with that title, `status` → listening, `start` again → "already", `stop` → the
+  meetings: `steno mcp call list_projects`, `steno listen status` (idle),
+  `steno listen start --title "Revue Nova" --project "<a made-up project>"` → listening
+  starts with that title, in that project, `status` → listening, `start` again → "already", `stop` → the
   after-stop window of D-003 appears, `status` idle; quit the app → `start` says "not open".
   `steno mcp call list_meetings` and `steno mcp call get_transcript --args '{"id":"…"}'`.
   Report anything that differs (single-instance forwarding on macOS is the main unknown).

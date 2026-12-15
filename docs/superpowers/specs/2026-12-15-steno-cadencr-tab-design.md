@@ -9,7 +9,8 @@ coding agents (Claude Code, Codex, OpenCode). Its marketplace accepts third-part
 A Sténo tab lets someone working in CadencR, without switching to Sténo:
 
 - see their recent meetings, search them, read a meeting's summary and transcript;
-- start listening (with an optional meeting title) and stop it;
+- start listening (with an optional meeting title and an optional Sténo project the meeting
+  joins) and stop it;
 - hand a meeting to the agent of the current conversation to "go further" on the summary
   (link it to the code, draft follow-ups…), the agent reading the meeting through Sténo's
   existing read-only MCP server.
@@ -28,8 +29,9 @@ A Sténo tab lets someone working in CadencR, without switching to Sténo:
   it today (tabs only observe sessions; no CLI, URL scheme or API to send a prompt). Asking
   CadencR for it is postponed by the maintainer.
 - Automatic hand-off at the end of a meeting.
-- Choosing a project, "in person" mode or confidentiality when starting from the tab (Sténo's own
-  window does that).
+- Choosing "in person" mode or confidentiality when starting from the tab (Sténo's own window does
+  that). Moving an existing meeting to another project from the tab (a write; Sténo's window does
+  it).
 - Windows: CadencR does not run there.
 - Editing anything in Sténo from the tab (notes, titles, actions).
 
@@ -108,7 +110,7 @@ confidentiality rules as the stdio server: the tab reads everything (`list_meeti
 outside program may read stays defined in one place. Arguments go through the same bounds as
 `tools/call`.
 
-**c. `steno listen status | start [--title <title>] | stop`**:
+**c. `steno listen status | start [--title <title>] [--project <id or name>] | stop`**:
 
 - `status` prints `{"listening": bool, "app_running": bool}`. `listening` is true when a meeting is
   being listened to, confidential or not; no title, id or other detail. Opens the database
@@ -129,6 +131,13 @@ outside program may read stays defined in one place. Arguments go through the sa
   `steno-core/src/inbound/` with a contract in `docs/contracts.md` §9. It is passed as a process
   argument, so other programs of the account can see it (`ps`); acceptable for a title, said in the
   docs.
+- The project is optional: an id or a name (case-insensitive), resolved by the CLI among the
+  projects that are not archived (unknown or archived: refused, exit 1); the app gets the id
+  (`--project=<id>`) and starts with `start_meeting_in`, so the meeting joins the project from the
+  first sentence (its language reaches the recognizer). Projects to choose from come from the
+  existing MCP tool `list_projects` (through `steno mcp call`), which already leaves out
+  confidential and, by default, archived projects. A user typing the command may name one of
+  their confidential projects; the meeting then becomes confidential, as in Sténo's window.
 
 Docs in the same PR: `docs/contracts.md` (MCP tool, §8 actions, §9 input), `docs/cli.md`,
 `README.md` and `README.fr.md`, the Sténo skill if it lists the tools (`agent/skills/steno/`).
@@ -147,6 +156,7 @@ What the user sees, in the tab of a conversation:
 ```
 ┌ Sténo ─────────────────────────────── ● Écoute en cours ┐
 │ Titre de la réunion : [ Point d'équipe Atlas        ]   │
+│ Projet Sténo :        [ Atlas                     ▾ ]   │
 │                      [ Démarrer ]   ou   [ Arrêter ]    │
 ├──────────────────────────────────────────────────────────┤
 │ 🔍 Rechercher…                                          │
@@ -158,8 +168,13 @@ What the user sees, in the tab of a conversation:
 
 - **Listening bar**: state from `steno listen status`, refreshed every 5 s while the tab is
   visible. Not listening: a title field (empty by default, placeholder suggesting the
-  conversation's feature name) and "Démarrer"; listening: "Arrêter". The button runs
-  `steno listen start [--title …]` or `stop`, then refreshes the state. When `app_running` is
+  conversation's feature name), a "Projet Sténo" menu (« Aucun projet » first, then
+  `list_projects`) and "Démarrer"; listening: "Arrêter". The project chosen is remembered for
+  the CadencR project the tab is open in (the tab's per-project `storage`), so the next meeting
+  started from that CadencR project proposes the same Sténo project. The button runs
+  `steno listen start [--title …] [--project <id>]` or `stop`, then refreshes the state. A
+  remembered project that is no longer listed (archived, deleted, made confidential) falls back
+  to « Aucun projet ». When `app_running` is
   false, the bar says "Ouvrez Sténo pour démarrer l'écoute" and the button is disabled.
 - **Meetings list**: `list_meetings` through `steno mcp call`, search through `search_meetings`.
   Clicking a meeting opens it: title, date, participants, decisions and actions (`get_meeting`),
@@ -193,7 +208,8 @@ then a PR to `merkr-software/cadencr-registry`.
 - The tab does not launch Sténo: start and stop need the app open (CadencR kills a command's
   process group when it exits).
 - `list_meetings` lists live and ended meetings, not planned ones.
-- Starting from the tab takes a title only; project and confidentiality stay in Sténo.
+- Starting from the tab takes a title and a project (requested by the maintainer); "in person"
+  and confidentiality stay in Sténo. The project menu is remembered per CadencR project.
 - Publisher `getsteno`, repository GetSteno/steno-cadencr, MIT license.
 - Listening state polled every 5 s while the tab is visible.
 
