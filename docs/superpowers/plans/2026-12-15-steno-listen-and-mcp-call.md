@@ -40,7 +40,7 @@ launches the app.
   `Core::start_meeting_in(title, false, project_id)`. Listing projects needs no new code:
   `steno mcp call list_projects` (confidential and archived left out).
 - Start / stop wait for the app to confirm: poll every **200 ms**, give up after **15 s**.
-- No new dependency. Made-up data only in tests and docs (e.g. « Revue Nova », « Daily ORION »).
+- No new dependency. Made-up data only in tests and docs (e.g. « Revue Nova », « Point d'équipe Atlas »).
 - Docs in the same PR: `docs/contracts.md`, `docs/cli.md`, `README.md` + `README.fr.md` (CLI row),
   `agent/skills/steno/SKILL.md` (tools table, French like the rest of that file).
 
@@ -98,7 +98,7 @@ fn list_meetings_hides_confidential_and_planned() {
     next.status = "planned".into();
     next.started_at = "2026-12-30T10:00:00+01:00".into();
     db.insert_meeting(&next).unwrap();
-    db.insert_meeting(&meeting("pub", "Daily ORION")).unwrap(); // 2026-11-26
+    db.insert_meeting(&meeting("pub", "Point d'équipe Atlas")).unwrap(); // 2026-11-26
     let r = call_tool(&db, "list_meetings", &json!({})).unwrap();
     let ids: Vec<&str> = r["meetings"].as_array().unwrap().iter().map(|m| m["id"].as_str().unwrap()).collect();
     assert_eq!(ids, ["pub", "old"]);
@@ -170,7 +170,7 @@ Expected: PASS (including `kept_audio_is_absent_from_every_tool` and `person_pag
 #[test]
 fn call_once_answers_like_tools_call() {
     let db = Db::open_in_memory().unwrap();
-    db.insert_meeting(&meeting("pub", "Daily ORION")).unwrap();
+    db.insert_meeting(&meeting("pub", "Point d'équipe Atlas")).unwrap();
     let once = call_once(&db, "get_report", Some(r#"{"id":"pub"}"#)).unwrap();
     let msg = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_report","arguments":{"id":"pub"}}});
     assert_eq!(once, handle(&db, &msg).unwrap()["result"]["structuredContent"]);
@@ -408,7 +408,7 @@ fn title_is_never_an_action_or_a_file() {
 #[test] fn start_when_already_listening_does_nothing()  // state {true,true} → AlreadyThere, launch never called
 #[test] fn stop_when_idle_does_nothing()                // state {false,true}, Stop → AlreadyThere
 #[test] fn start_passes_the_title_and_waits()           // state flips to listening after launch → Done; launch got ["--start", "--title=Revue Nova", "--project=7"]
-#[test] fn resolve_project_by_id_or_name()              // projects {7 "Orion", 42 "Nova", 9 "42"}: "7" → 7, "nova" → 42, " Orion " → 7, "42" → 42 (id wins), "Atlas" → Err; build the summaries with `..` from a helper
+#[test] fn resolve_project_by_id_or_name()              // projects {7 "Atlas", 42 "Nova", 9 "42"}: "7" → 7, "nova" → 42, " Atlas " → 7, "42" → 42 (id wins), "Tarifs" → Err; build the summaries with `..` from a helper
 #[test] fn start_times_out_when_nothing_changes()       // launch Ok, state stays idle → Err after timeout
 #[test] fn unquote_reverses_the_app_quoting()           // "'/opt/My Apps/steno-app'" → "/opt/My Apps/steno-app"; "'/x/it'\\''s/steno-app'" → "/x/it's/steno-app"; "/usr/bin/steno-app" unchanged
 ```
