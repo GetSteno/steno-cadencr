@@ -1,7 +1,6 @@
 import { Button } from "@cadencr/tab-kit";
 import { t, type Lang } from "./i18n";
-
-const INSTALL_URL = "https://github.com/GetSteno/Steno#installation";
+import { richText } from "./richText";
 
 export type NoticeKind = "missing" | "outdated";
 
@@ -9,10 +8,11 @@ interface Props {
   kind: NoticeKind;
   lang: Lang;
   onRetry: () => void;
+  onInstall: () => void;
 }
 
 /** Shown instead of the screens when `steno` is absent or too old. */
-export function Notice({ kind, lang, onRetry }: Props) {
+export function Notice({ kind, lang, onRetry, onInstall }: Props) {
   const title = kind === "missing" ? "Sténo est introuvable" : "Mettez Sténo à jour";
   const body =
     kind === "missing"
@@ -21,11 +21,11 @@ export function Notice({ kind, lang, onRetry }: Props) {
   return (
     <div role="alert" className="flex flex-col items-start gap-3 p-4">
       <h1 className="text-base font-semibold">{t(lang, title)}</h1>
-      <p>{t(lang, body)}</p>
+      <p>{richText(t(lang, body))}</p>
       <p>
-        <a href={INSTALL_URL} target="_blank" rel="noreferrer" className="underline">
+        <button type="button" onClick={onInstall} className="underline">
           {t(lang, "Instructions d'installation")}
-        </a>
+        </button>
       </p>
       <Button onClick={onRetry}>{t(lang, "Réessayer")}</Button>
     </div>

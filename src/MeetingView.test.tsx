@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MeetingView } from "./MeetingView";
 import { handoffRequest } from "./handoff";
@@ -58,7 +58,7 @@ describe("MeetingView", () => {
     await setup({});
     await screen.findByRole("heading", { name: TITLE });
     expect(screen.getByText(local)).toBeTruthy();
-    expect(screen.getAllByText("Inès")).toHaveLength(1);
+    expect(within(screen.getByRole("heading", { name: "Participants" }).parentElement as HTMLElement).getAllByText("Inès")).toHaveLength(1);
     expect(screen.getByText("Moi")).toBeTruthy();
     expect(screen.getByText("Garder la date de livraison.")).toBeTruthy();
     expect(screen.getByText("Malo — Envoyer le planning. — vendredi")).toBeTruthy();
@@ -173,5 +173,34 @@ describe("MeetingView", () => {
     await screen.findByText("B 200");
     expect(screen.getByText("B 0")).toBeTruthy();
     expect(screen.queryByText("A 200")).toBeNull();
+  });
+
+  it("transcript_shows_display_names", async () => {
+    await setup({});
+    await screen.findByText("phrase 0");
+    const first = screen.getByText("phrase 0").closest("li") as HTMLElement;
+    expect(within(first).getByText("Inès")).toBeTruthy();
+    expect(within(first).queryByText("Eux")).toBeNull();
+  });
+
+  it("transcript_keeps_label_without_display_name", async () => {
+    await setup({
+      "mcp call get_transcript": () =>
+        json({ id: ID, segments: [{ speaker: "Moi", text: "salut", ts: STARTED }], next_offset: null, total: 1 }),
+    });
+    const line = (await screen.findByText("salut")).closest("li") as HTMLElement;
+    expect(within(line).getByText("Moi")).toBeTruthy();
+  });
+
+  it("hand_off_box_is_labelled_and_loading_is_shown", async () => {
+    await setup({});
+    expect(screen.getByText("Chargement…")).toBeTruthy();
+    expect(await screen.findByLabelText("Aller plus loin avec l'agent", { selector: "textarea" })).toBeTruthy();
+    expect(screen.queryByText("Chargement…")).toBeNull();
+  });
+
+  it("detail_error_is_announced", async () => {
+    await setup({ "mcp call get_meeting": () => ({ exitCode: 1, stderr: "Erreur : réunion introuvable" }) });
+    expect((await screen.findByRole("status")).textContent).toBe("réunion introuvable");
   });
 });

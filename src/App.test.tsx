@@ -103,4 +103,42 @@ describe("App", () => {
     expect(screen.queryByRole("button", { name: "Démarrer" })).toBeNull();
     await waitFor(() => expect(screen.getByPlaceholderText("Search…")).toBeTruthy());
   });
+
+  it("install_link_opens_the_url_through_the_host", async () => {
+    const f = await setup({ "listen status": () => new CadencrError("PLUGIN_EXEC_NOT_FOUND", "steno not found") });
+    f.host.handle("ui.openExternal", () => null);
+    fireEvent.click(await screen.findByRole("button", { name: "Instructions d'installation" }));
+    await waitFor(() =>
+      expect(f.host.requests.find((r) => r.method === "ui.openExternal")?.params).toEqual({
+        url: "https://github.com/GetSteno/Steno#installation",
+      }),
+    );
+  });
+
+  it("backticked_text_is_shown_as_code", async () => {
+    await setup({ "listen status": () => new CadencrError("PLUGIN_EXEC_NOT_FOUND", "steno not found") });
+    const code = await screen.findByText("~/.local/bin");
+    expect(code.tagName).toBe("CODE");
+    expect(document.body.textContent).not.toContain("`");
+  });
+
+  it("shows_loading_then_sets_document_language", async () => {
+    await setup({}, "en");
+    expect(screen.getByText("Loading…")).toBeTruthy();
+    await screen.findByRole("button", { name: "Start" });
+    expect(document.documentElement.lang).toBe("en");
+  });
+
+  it("unexpected_answer_shape_shows_a_message_and_recovers", async () => {
+    let broken = true;
+    await setup({
+      "mcp call list_meetings": () => (broken ? json({ next_offset: null }) : json({ meetings: [meeting(ID, TITLE)], next_offset: null })),
+    });
+    await screen.findByText("Une erreur inattendue est survenue.");
+    expect(screen.getByRole("status").textContent).toContain("Une erreur inattendue est survenue.");
+    broken = false;
+    fireEvent.click(screen.getByRole("button", { name: "Réessayer" }));
+    await screen.findByText(TITLE);
+    expect(screen.queryByText("Une erreur inattendue est survenue.")).toBeNull();
+  });
 });

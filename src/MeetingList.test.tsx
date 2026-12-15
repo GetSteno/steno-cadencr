@@ -147,4 +147,34 @@ describe("MeetingList", () => {
     await setup({ "mcp call list_meetings": () => ({ exitCode: 1, stderr: "Erreur : base verrouillée" }) });
     await screen.findByText("base verrouillée");
   });
+
+  it("show_more_drops_ids_already_listed", async () => {
+    await setup({
+      "mcp call list_meetings": (args) =>
+        argsOf(args).offset === 50 ? json({ meetings: [A, C], next_offset: null }) : json({ meetings: [A, B], next_offset: 50 }),
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Afficher plus" }));
+    await screen.findByText("Atelier tarifs");
+    expect(screen.getAllByText("Point d'équipe Atlas")).toHaveLength(1);
+  });
+
+  it("query_without_letter_or_digit_is_not_searched", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { calls } = await setup({ "mcp call list_meetings": () => json({ meetings: [A], next_offset: null }) });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(50);
+    });
+    fireEvent.change(screen.getByLabelText("Rechercher…"), { target: { value: " ?! " } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(listCalls(calls, "search_meetings")).toHaveLength(0);
+    expect(screen.getByText("Point d'équipe Atlas")).toBeTruthy();
+  });
+
+  it("search_input_and_errors_are_accessible", async () => {
+    await setup({ "mcp call list_meetings": () => ({ exitCode: 1, stderr: "Erreur : base verrouillée" }) });
+    expect((await screen.findByRole("status")).textContent).toBe("base verrouillée");
+    expect(screen.getByLabelText("Rechercher…")).toBeTruthy();
+  });
 });

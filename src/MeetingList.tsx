@@ -9,6 +9,8 @@ import type { MeetingItem, MeetingPage, SearchMeeting, SearchResult } from "./ty
 const PAGE_SIZE = 50;
 const DEBOUNCE_MS = 300;
 
+const hasSearchableText = (q: string) => /[\p{L}\p{N}]/u.test(q);
+
 interface Props {
   steno: Steno;
   lang: Lang;
@@ -59,7 +61,8 @@ export function MeetingList({ steno, lang, onOpen, query: controlled, onQueryCha
   // Debounce the text that triggers a search.
   useEffect(() => {
     const trimmed = query.trim();
-    if (trimmed === "") {
+    // Sténo rejects a query with no letter or digit: treat it as no query.
+    if (!hasSearchableText(trimmed)) {
       setSearchText("");
       return;
     }
@@ -98,7 +101,11 @@ export function MeetingList({ steno, lang, onOpen, query: controlled, onQueryCha
     setLoadingMore(true);
     try {
       const page = await steno.call<MeetingPage>("list_meetings", { limit: PAGE_SIZE, offset: nextOffset });
-      setMeetings((m) => [...m, ...page.meetings]);
+      // An offset page can repeat a meeting that started in between.
+      setMeetings((m) => {
+        const seen = new Set(m.map((x) => x.id));
+        return [...m, ...page.meetings.filter((x) => !seen.has(x.id))];
+      });
       setNextOffset(page.next_offset);
       setListError(null);
     } catch (e) {
@@ -109,7 +116,7 @@ export function MeetingList({ steno, lang, onOpen, query: controlled, onQueryCha
     }
   };
 
-  const searching = query.trim() !== "";
+  const searching = hasSearchableText(query.trim());
   const error = searching ? searchError : listError;
 
   const row = (id: string, title: string, startedAt: string, extra: string, snippet?: string) => (
@@ -134,8 +141,12 @@ export function MeetingList({ steno, lang, onOpen, query: controlled, onQueryCha
 
   return (
     <div className="flex flex-col gap-2 p-3">
-      <Input value={query} placeholder={t(lang, "Rechercher…")} onChange={(e) => setQuery(e.target.value)} />
-      {error ? <p className="text-sm text-destructive">{error}</p> : null}
+      <Input
+        aria-label={t(lang, "Rechercher…")}
+        value={query}
+        placeholder={t(lang, "Rechercher…")}
+        onChange={(e) => setQuery(e.target.value)} />
+      {error ? <p role="status" className="text-sm text-destructive">{error}</p> : null}
       {ready && items.length === 0 && !error ? <EmptyState title={t(lang, "Aucune réunion")} /> : null}
       <ul className="flex flex-col">
         {searching

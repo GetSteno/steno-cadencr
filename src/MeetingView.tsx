@@ -5,6 +5,7 @@ import { errorText } from "./errorText";
 import { formatDate } from "./format";
 import { handoffRequest } from "./handoff";
 import { t, type Lang } from "./i18n";
+import { richText } from "./richText";
 import type { Steno } from "./steno";
 import type { MeetingDetail, Report, TranscriptPage, TranscriptSegment } from "./types";
 
@@ -104,18 +105,24 @@ export function MeetingView({ steno, lang, id, onBack }: Props) {
   );
 
   if (detail === null) {
-    return <div className="flex flex-col gap-3 p-3">{back}</div>;
+    return (
+      <div className="flex flex-col gap-3 p-3">
+        {back}
+        <p className="text-sm text-muted-foreground">{t(lang, "Chargement…")}</p>
+      </div>
+    );
   }
   if ("error" in detail) {
     return (
       <div className="flex flex-col gap-3 p-3">
         {back}
-        <p className="text-sm text-destructive">{detail.error}</p>
+        <p role="status" className="text-sm text-destructive">{detail.error}</p>
       </div>
     );
   }
 
   const { meeting, speakers, decisions, actions } = detail.value;
+  const names = new Map(speakers.flatMap((s) => (s.display_name ? [[s.label, s.display_name] as const] : [])));
   const participants = [...new Set(speakers.map((s) => s.display_name ?? s.label))];
   const request = handoffRequest(lang, { id: meeting.id, title: meeting.title });
   const heading = "text-sm font-semibold text-foreground";
@@ -164,7 +171,7 @@ export function MeetingView({ steno, lang, id, onBack }: Props) {
       <section className="flex flex-col gap-1">
         <h2 className={heading}>{t(lang, "Compte rendu")}</h2>
         {report === null ? null : "error" in report ? (
-          <p className="text-sm text-destructive">{report.error}</p>
+          <p role="status" className="text-sm text-destructive">{report.error}</p>
         ) : report.value.markdown ? (
           <div className="flex flex-col gap-2 text-sm text-foreground">
             <ReactMarkdown skipHtml components={{ img: () => null, a: ({ children }) => <span>{children}</span> }}>{report.value.markdown}</ReactMarkdown>
@@ -179,11 +186,11 @@ export function MeetingView({ steno, lang, id, onBack }: Props) {
         <ul className="flex flex-col gap-1 text-sm text-foreground">
           {segments.map((s, i) => (
             <li key={i}>
-              <span className="text-muted-foreground">{s.speaker}</span> {s.text}
+              <span className="text-muted-foreground">{names.get(s.speaker) ?? s.speaker}</span> {s.text}
             </li>
           ))}
         </ul>
-        {transcriptError ? <p className="text-sm text-destructive">{transcriptError}</p> : null}
+        {transcriptError ? <p role="status" className="text-sm text-destructive">{transcriptError}</p> : null}
         {transcriptLoaded && nextOffset !== null ? (
           <div>
             <Button variant="outline" disabled={loadingMore} onClick={() => void showMore()}>
@@ -196,6 +203,7 @@ export function MeetingView({ steno, lang, id, onBack }: Props) {
       <section className="flex flex-col gap-1">
         <h2 className={heading}>{t(lang, "Aller plus loin avec l'agent")}</h2>
         <textarea
+          aria-label={t(lang, "Aller plus loin avec l'agent")}
           readOnly
           rows={5}
           value={request}
@@ -206,7 +214,7 @@ export function MeetingView({ steno, lang, id, onBack }: Props) {
           {t(lang, "Copiez cette demande (⌘C ou Ctrl+C) et collez-la dans la conversation.")}
         </p>
         <p className="text-xs text-muted-foreground">
-          {t(lang, "Si l'agent ne connaît pas Sténo : `steno skill install` dans un terminal.")}
+          {richText(t(lang, "Si l'agent ne connaît pas Sténo : `steno skill install` dans un terminal."))}
         </p>
       </section>
     </div>

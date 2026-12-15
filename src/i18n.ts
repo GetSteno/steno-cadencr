@@ -35,6 +35,8 @@ export const STRINGS = {
     "This tab needs a newer version of Sténo.",
   "Réessayer": "Retry",
   "Instructions d'installation": "Installation instructions",
+  "Chargement…": "Loading…",
+  "Une erreur inattendue est survenue.": "Something unexpected happened.",
 } as const;
 
 export function lang(navigatorLanguage?: string): Lang {
