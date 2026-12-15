@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { CadencrClient } from "@cadencr/tab-sdk";
 import { Badge, Button, Input, Label } from "@cadencr/tab-kit";
+import { errorText } from "./errorText";
 import { t, type Lang } from "./i18n";
 import { PROJECT_KEY, rememberedProject } from "./projectChoice";
 import type { Steno } from "./steno";
@@ -53,7 +54,8 @@ export function ListeningBar({ steno, client, lang }: { steno: Steno; client: Ba
 
   const onStart = () => start({ title, projectId: projectId ?? undefined });
   const appClosed = state !== null && !state.app_running;
-  const message = error && error.message.trim() !== "" ? error.message : null;
+  const text = error ? errorText(lang, error) : "";
+  const message = text.trim() !== "" ? text : null;
 
   return (
     <div className="flex flex-col gap-2 border-b border-border p-3">
@@ -101,7 +103,7 @@ export function ListeningBar({ steno, client, lang }: { steno: Steno; client: Ba
       {appClosed && !listening ? (
         <p className="text-sm text-muted-foreground">{t(lang, "Ouvrez Sténo pour démarrer l'écoute")}</p>
       ) : null}
-      {message ? <p className="text-sm text-destructive">{message}</p> : null}
+      {message ? <p role="status" className="text-sm text-destructive">{message}</p> : null}
     </div>
   );
 }

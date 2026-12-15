@@ -97,6 +97,21 @@ describe("steno command layer", () => {
     expect(await failureOf(b.steno.call("list_projects"))).toEqual({ kind: "outdated" });
   });
 
+  it("outdated_needs_exit_code_2", async () => {
+    const { steno } = await setup({
+      "mcp call get_meeting": () => ({ exitCode: 1, stderr: "Erreur : unexpected argument dans le texte" }),
+    });
+    expect((await failureOf(steno.call("get_meeting", { id: "x" }))).kind).toBe("failed");
+  });
+
+  it("empty_stderr_gets_a_fallback_message", async () => {
+    const a = await setup({ "listen status": () => ({ exitCode: 3 }) });
+    expect(await failureOf(a.steno.listenStatus())).toEqual({ kind: "failed", message: "steno ended with status 3" });
+    const b = await setup({});
+    b.host.handle("exec.run", () => ({ exitCode: null, success: false, stdout: "", stderr: "", durationMs: 1 }));
+    expect(await failureOf(b.steno.listenStatus())).toEqual({ kind: "failed", message: "steno ended with status signal" });
+  });
+
   it("missing_steno_is_recognized", async () => {
     const { steno } = await setup({
       "listen status": () => new CadencrError("PLUGIN_EXEC_NOT_FOUND", "steno not found"),

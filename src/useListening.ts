@@ -32,9 +32,13 @@ export function useListening(steno: Steno, client: ListeningClient): Listening {
   const [actionError, setActionError] = useState<StenoError | null>(null);
   const busyRef = useRef(false);
   const seq = useRef(0);
+  const inFlight = useRef(false);
   const mounted = useRef(true);
 
   const refresh = useCallback(async (): Promise<void> => {
+    // A slow `steno` must not pile up reads behind the shared command slots.
+    if (inFlight.current) return;
+    inFlight.current = true;
     const mine = ++seq.current;
     try {
       const next = await steno.listenStatus();
@@ -44,6 +48,8 @@ export function useListening(steno: Steno, client: ListeningClient): Listening {
       }
     } catch (e) {
       if (mounted.current && mine === seq.current) setPollError(asStenoError(e));
+    } finally {
+      inFlight.current = false;
     }
   }, [steno]);
 

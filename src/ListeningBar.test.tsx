@@ -101,9 +101,12 @@ describe("ListeningBar", () => {
     open.push(f.client, f.host);
     vi.useFakeTimers({ shouldAdvanceTime: true });
     render(<ListeningBar steno={createSteno(f.client)} client={f.client} lang="fr" />);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(10_000);
-    });
+    // Small steps let each answer arrive before the next tick (a tick is skipped while a read is in flight).
+    for (let i = 0; i < 100; i++) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100);
+      });
+    }
     expect(count(f.calls, "listen", "status")).toBe(3);
     act(() => f.host.setVisible(false));
     const hidden = count(f.calls, "listen", "status");
@@ -174,5 +177,54 @@ describe("ListeningBar", () => {
       await vi.advanceTimersByTimeAsync(100);
     });
     expect(screen.queryByText("Sténo n'est pas ouvert…")).toBeNull();
+  });
+
+  it("slow_status_is_not_polled_again_while_in_flight", async () => {
+    const f = await fakeSteno({
+      "mcp call list_projects": () => ({ exitCode: 0, stdout: projects }),
+      "listen status": () => new Promise(() => {}),
+    });
+    open.push(f.client, f.host);
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    render(<ListeningBar steno={createSteno(f.client)} client={f.client} lang="fr" />);
+    // The SDK gives up on an unanswered request after about 10 s; before that, ticks must wait.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(9_000);
+    });
+    expect(count(f.calls, "listen", "status")).toBe(1);
+  });
+
+  it("stop_runs_listen_stop_once", async () => {
+    let listening = true;
+    const { calls } = await setup({
+      "listen status": () => ({ exitCode: 0, stdout: JSON.stringify({ listening, app_running: true }) }),
+      "listen stop": () => {
+        listening = false;
+        return { exitCode: 0 };
+      },
+    });
+    const stop = await screen.findByRole("button", { name: "Arrêter" });
+    fireEvent.click(stop);
+    fireEvent.click(stop);
+    await screen.findByRole("button", { name: "Démarrer" });
+    expect(count(calls, "listen", "stop")).toBe(1);
+  });
+
+  it("already_listening_shows_stop_and_never_start", async () => {
+    const { calls } = await setup({ "listen status": status(true) });
+    await screen.findByRole("button", { name: "Arrêter" });
+    expect(screen.queryByRole("button", { name: "Démarrer" })).toBeNull();
+    expect(screen.queryByLabelText("Titre de la réunion")).toBeNull();
+    expect(count(calls, "listen", "start")).toBe(0);
+    expect(calls.some((c) => c[0] === "mcp" && c[2] !== "list_projects")).toBe(false);
+  });
+
+  it("errors_are_announced_in_the_user_language", async () => {
+    await setup({ "listen start": () => ({ exitCode: 2, stderr: "error: unrecognized subcommand 'listen'" }) });
+    const button = await screen.findByRole("button", { name: "Démarrer" });
+    await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(button);
+    const msg = await screen.findByRole("status");
+    expect(msg.textContent).toBe("Mettez Sténo à jour");
   });
 });

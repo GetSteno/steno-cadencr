@@ -61,7 +61,7 @@ export function createSteno(client: ExecLike, opts: { maxConcurrent?: number } =
     try {
       const out = await client.exec.run(PROGRAM, args, { timeoutMs });
       if (out.exitCode !== 0 || !out.success) {
-        throw new StenoError(classify(out.stderr));
+        throw new StenoError(classify(out.exitCode, out.stderr));
       }
       return out.stdout;
     } catch (e) {
@@ -109,8 +109,9 @@ export function createSteno(client: ExecLike, opts: { maxConcurrent?: number } =
   };
 }
 
-function classify(stderr: string): StenoFailure {
-  if (/unrecognized subcommand|unexpected argument/.test(stderr)) return { kind: "outdated" };
+function classify(exitCode: number | null, stderr: string): StenoFailure {
+  // clap exits with status 2 on a usage error: an older steno without the subcommand.
+  if (exitCode === 2 && /unrecognized subcommand|unexpected argument/.test(stderr)) return { kind: "outdated" };
   const message = stderr.trim().replace(/^(Erreur|Error)\s*:\s*/, "");
-  return { kind: "failed", message };
+  return { kind: "failed", message: message !== "" ? message : `steno ended with status ${exitCode ?? "signal"}` };
 }
