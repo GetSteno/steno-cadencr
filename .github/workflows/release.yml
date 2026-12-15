@@ -1,0 +1,61 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+env:
+  CADENCR_URL: https://github.com/merkr-software/CadencR/releases/download/cli/v0.15.7/cadencr-v0.15.7-x86_64-unknown-linux-gnu
+  CADENCR_SHA256: 4bd0a2d6bb0067f976ee27a0636006a495b0ce5c9f4aed52324e7aa0a17108d7
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Install the CadencR CLI
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -fsSL -o "$RUNNER_TEMP/bin/cadencr" "$CADENCR_URL"
+          echo "$CADENCR_SHA256  $RUNNER_TEMP/bin/cadencr" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/bin/cadencr"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Validate the tab
+        run: cadencr plugin validate . --kind tab
+      - name: Pack the tab
+        run: |
+          stage="$RUNNER_TEMP/stage/steno"
+          mkdir -p "$stage"
+          cp tab.json icon.svg "$stage/"
+          cp -r dist "$stage/dist"
+          cadencr registry pack-tab --directory "$stage" --output tab.tar.gz
+      - name: Print the checksum
+        run: |
+          sum="$(sha256sum tab.tar.gz | cut -d' ' -f1)"
+          echo "tab.tar.gz sha256: $sum"
+          {
+            echo "### tab.tar.gz"
+            echo
+            echo "sha256: \`$sum\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload to the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" tab.tar.gz icon.svg --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" tab.tar.gz icon.svg --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
+          fi
