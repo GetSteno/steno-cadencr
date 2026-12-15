@@ -1,25 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { Button, EmptyState, Input } from "@cadencr/tab-kit";
 import { t, type Lang } from "./i18n";
-import { StenoError, type Steno } from "./steno";
+import { errorText } from "./errorText";
+import { formatDate } from "./format";
+import type { Steno } from "./steno";
 import type { MeetingItem, MeetingPage, SearchMeeting, SearchResult } from "./types";
 
 const PAGE_SIZE = 50;
 const DEBOUNCE_MS = 300;
-
-const pad = (n: number) => String(n).padStart(2, "0");
-
-/** `dd/MM HH:mm` in local time, formatted by hand so it does not depend on the locale. */
-function formatDate(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
-function errorText(e: unknown): string {
-  if (e instanceof StenoError && e.failure.kind === "failed") return e.failure.message;
-  return e instanceof Error ? e.message : String(e);
-}
 
 interface Props {
   steno: Steno;
@@ -58,7 +46,7 @@ export function MeetingList({ steno, lang, onOpen, query: controlled, onQueryCha
         setNextOffset(page.next_offset);
         setListError(null);
       } catch (e) {
-        if (alive) setListError(errorText(e));
+        if (alive) setListError(errorText(lang, e));
       } finally {
         if (alive) setLoaded(true);
       }
@@ -95,7 +83,7 @@ export function MeetingList({ steno, lang, onOpen, query: controlled, onQueryCha
       } catch (e) {
         if (!alive) return;
         setResults([]);
-        setSearchError(errorText(e));
+        setSearchError(errorText(lang, e));
       }
     })();
     return () => {
@@ -114,7 +102,7 @@ export function MeetingList({ steno, lang, onOpen, query: controlled, onQueryCha
       setNextOffset(page.next_offset);
       setListError(null);
     } catch (e) {
-      setListError(errorText(e));
+      setListError(errorText(lang, e));
     } finally {
       moreRef.current = false;
       setLoadingMore(false);
