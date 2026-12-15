@@ -34,6 +34,7 @@ export const STRINGS = {
   "Cet onglet a besoin d'une version plus récente de Sténo.":
     "This tab needs a newer version of Sténo.",
   "Réessayer": "Retry",
+  "Instructions d'installation": "Installation instructions",
 } as const;
 
 export function lang(navigatorLanguage?: string): Lang {
