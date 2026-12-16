@@ -1,0 +1,85 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+env:
+  CADENCR_URL: https://github.com/merkr-software/CadencR/releases/download/cli/v0.15.7/cadencr-v0.15.7-x86_64-unknown-linux-gnu
+  CADENCR_SHA256: 4bd0a2d6bb0067f976ee27a0636006a495b0ce5c9f4aed52324e7aa0a17108d7
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Check the tag matches tab.json
+        run: |
+          version="$(jq -r .version tab.json)"
+          if [ "${GITHUB_REF_NAME#v}" != "$version" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match tab.json version $version" >&2
+            exit 1
+          fi
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Install the CadencR CLI
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -fsSL -o "$RUNNER_TEMP/bin/cadencr" "$CADENCR_URL"
+          echo "$CADENCR_SHA256  $RUNNER_TEMP/bin/cadencr" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/bin/cadencr"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Validate and pack the tab
+        run: |
+          stage="$(sh scripts/stage.sh "$RUNNER_TEMP/stage")"
+          cadencr plugin validate "$stage" --kind tab
+          cadencr registry pack-tab --directory "$stage" --output tab.tar.gz
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: tab
+          path: |
+            tab.tar.gz
+            icon.svg
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: tab
+      - name: Print the checksum
+        run: |
+          sum="$(sha256sum tab.tar.gz | cut -d' ' -f1)"
+          echo "tab.tar.gz sha256: $sum"
+          {
+            echo "### tab.tar.gz"
+            echo
+            echo "sha256: \`$sum\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload to the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" tab.tar.gz icon.svg --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$GITHUB_REF_NAME" tab.tar.gz icon.svg --title "$GITHUB_REF_NAME" --generate-notes --verify-tag --repo "$GITHUB_REPOSITORY"
+          fi

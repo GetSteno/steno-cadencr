@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CADENCR_VERSION: 0.15.7
+  CADENCR_URL: https://github.com/merkr-software/CadencR/releases/download/cli/v0.15.7/cadencr-v0.15.7-x86_64-unknown-linux-gnu
+  CADENCR_SHA256: 4bd0a2d6bb0067f976ee27a0636006a495b0ce5c9f4aed52324e7aa0a17108d7
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Install the CadencR CLI ${{ env.CADENCR_VERSION }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -fsSL -o "$RUNNER_TEMP/bin/cadencr" "$CADENCR_URL"
+          echo "$CADENCR_SHA256  $RUNNER_TEMP/bin/cadencr" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/bin/cadencr"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Validate the tab
+        run: cadencr plugin validate "$(sh scripts/stage.sh "$RUNNER_TEMP/stage")" --kind tab

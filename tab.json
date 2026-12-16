@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "kind": "tab",
+  "id": "steno",
+  "name": "Sténo",
+  "version": "0.1.0",
+  "api_version": 1,
+  "entry": "dist/index.html",
+  "description": "Browse, search and read your Sténo meetings, start or stop listening, and copy a ready-made request for your agent.",
+  "icon": "icon.svg",
+  "tab": { "label": "Sténo" },
+  "permissions": [],
+  "commands": [
+    {
+      "program": "steno",
+      "reasoning": "Reads your Sténo meetings (summaries, transcripts, projects) and starts or stops listening when you click Start or Stop. Runs only the local steno command, which keeps confidential meetings out."
+    }
+  ]
+}
