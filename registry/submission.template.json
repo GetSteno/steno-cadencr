@@ -1,23 +1,26 @@
 {
   "schema_version": 2,
   "package": {
-    "tab": {
-      "id": "steno",
-      "name": "Sténo",
-      "description": "Browse, search and read your Sténo meetings, start or stop listening, and copy a ready-made request for your agent.",
-      "version": "<version>",
-      "repository": "https://github.com/GetSteno/steno-cadencr",
-      "license": "MIT",
-      "api_version": 1,
-      "distribution": {
-        "archive": "https://github.com/GetSteno/steno-cadencr/releases/download/v<version>/tab.tar.gz",
-        "sha256": "<sha256 of tab.tar.gz, printed by the release job>"
-      }
-    },
-    "host": {
-      "publisher": "getsteno",
-      "compatibility": {
-        "min_app_version": "0.16.0"
+    "kind": "tab",
+    "package": {
+      "tab": {
+        "id": "steno",
+        "name": "Sténo",
+        "description": "Browse, search and read your Sténo meetings, start or stop listening, and copy a ready-made request for your agent.",
+        "version": "<version>",
+        "repository": "https://github.com/GetSteno/steno-cadencr",
+        "license": "MIT",
+        "api_version": 1,
+        "distribution": {
+          "archive": "https://github.com/GetSteno/steno-cadencr/releases/download/v<version>/tab.tar.gz",
+          "sha256": "<sha256 of tab.tar.gz, printed by the release job>"
+        }
+      },
+      "host": {
+        "publisher": "getsteno",
+        "compatibility": {
+          "min_app_version": "0.16.0"
+        }
       }
     }
   },
