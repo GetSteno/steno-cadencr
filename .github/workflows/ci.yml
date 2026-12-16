@@ -36,4 +36,4 @@ jobs:
           chmod +x "$RUNNER_TEMP/bin/cadencr"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - name: Validate the tab
-        run: cadencr plugin validate . --kind tab
+        run: cadencr plugin validate "$(sh scripts/stage.sh "$RUNNER_TEMP/stage")" --kind tab

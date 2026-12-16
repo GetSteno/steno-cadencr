@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "validate": "cadencr plugin validate . --kind tab"
+    "validate": "npm run build && cadencr plugin validate \"$(sh scripts/stage.sh .stage)\" --kind tab"
   },
   "dependencies": {
     "@cadencr/tab-kit": "^0.1.4",

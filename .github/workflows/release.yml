@@ -43,14 +43,10 @@ jobs:
           echo "$CADENCR_SHA256  $RUNNER_TEMP/bin/cadencr" | sha256sum -c -
           chmod +x "$RUNNER_TEMP/bin/cadencr"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-      - name: Validate the tab
-        run: cadencr plugin validate . --kind tab
-      - name: Pack the tab
+      - name: Validate and pack the tab
         run: |
-          stage="$RUNNER_TEMP/stage/steno"
-          mkdir -p "$stage"
-          cp tab.json icon.svg "$stage/"
-          cp -r dist "$stage/dist"
+          stage="$(sh scripts/stage.sh "$RUNNER_TEMP/stage")"
+          cadencr plugin validate "$stage" --kind tab
           cadencr registry pack-tab --directory "$stage" --output tab.tar.gz
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
