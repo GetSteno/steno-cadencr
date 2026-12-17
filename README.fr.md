@@ -77,7 +77,7 @@ npm run build       # construit dist/
 npm run validate    # nécessite la CLI cadencr dans votre PATH
 ```
 
-Voir `docs/manual-check.md` pour la vérification manuelle dans CadencR. La CI épingle la CLI CadencR et valide l'onglet. Pousser un tag `v*` construit le paquet et l'attache à une release GitHub ; les modèles de soumission au registre sont dans `registry/`.
+Voir `docs/manual-check.md` pour la vérification manuelle dans CadencR. La CI épingle la CLI CadencR et valide l'onglet. Pousser un tag `v*` construit le paquet et le publie dans une release GitHub immuable (créée en brouillon, complétée de ses fichiers, puis publiée ; une release publiée n'est jamais modifiée, une correction passe par une nouvelle version) ; les modèles de soumission au registre sont dans `registry/`.
 
 ## Licence
 

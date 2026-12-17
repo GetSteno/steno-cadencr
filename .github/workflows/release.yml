@@ -74,12 +74,31 @@ jobs:
             echo
             echo "sha256: \`$sum\`"
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload to the GitHub release
+      - name: Publish an immutable GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" tab.tar.gz icon.svg --clobber --repo "$GITHUB_REPOSITORY"
-          else
-            gh release create "$GITHUB_REF_NAME" tab.tar.gz icon.svg --title "$GITHUB_REF_NAME" --generate-notes --verify-tag --repo "$GITHUB_REPOSITORY"
+          # Immutable releases are on for this repository: once published, a release's assets and
+          # tag can no longer change. So the release is created as a draft, given its assets, then
+          # published. An already published release is never touched: fix it with a new version.
+          state="$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null || echo missing)"
+          case "$state" in
+            missing)
+              gh release create "$GITHUB_REF_NAME" tab.tar.gz icon.svg --draft --title "$GITHUB_REF_NAME" --generate-notes --verify-tag --repo "$GITHUB_REPOSITORY" ;;
+            true)
+              gh release upload "$GITHUB_REF_NAME" tab.tar.gz icon.svg --clobber --repo "$GITHUB_REPOSITORY" ;;
+            *)
+              echo "Release $GITHUB_REF_NAME is already published; publish a new version instead" >&2
+              exit 1 ;;
+          esac
+          gh release edit "$GITHUB_REF_NAME" --draft=false --repo "$GITHUB_REPOSITORY"
+      - name: Check the release is immutable
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          immutable="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$GITHUB_REF_NAME" --jq .immutable)"
+          if [ "$immutable" != "true" ]; then
+            echo "Release $GITHUB_REF_NAME is not immutable: turn on release immutability in the repository settings" >&2
+            exit 1
           fi
+          echo "Release $GITHUB_REF_NAME is immutable"
