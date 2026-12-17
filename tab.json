@@ -3,7 +3,7 @@
   "kind": "tab",
   "id": "steno",
   "name": "Sténo",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "api_version": 1,
   "entry": "dist/index.html",
   "description": "Browse, search and read your Sténo meetings, start or stop listening, and copy a ready-made request for your agent.",

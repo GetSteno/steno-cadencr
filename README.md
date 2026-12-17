@@ -77,7 +77,7 @@ npm run build       # builds dist/
 npm run validate    # needs the cadencr CLI on your PATH
 ```
 
-See `docs/manual-check.md` for the manual run in CadencR. CI pins the CadencR CLI and validates the tab. Pushing a tag `v*` builds the package and attaches it to a GitHub release; the registry submission templates are in `registry/`.
+See `docs/manual-check.md` for the manual run in CadencR. CI pins the CadencR CLI and validates the tab. Pushing a tag `v*` builds the package and publishes it as an immutable GitHub release (drafted, given its assets, then published; a published release is never changed, a fix is a new version); the registry submission templates are in `registry/`.
 
 ## License
 
